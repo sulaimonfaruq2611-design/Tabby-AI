@@ -8,11 +8,11 @@ from werkzeug.security import generate_password_hash, check_password_hash
 app = Flask(__name__)
 CORS(app)
 
-# --- SECURITY: No hard-coded secret. Must be in Render env ---
+# --- SECURITY ---
 SECRET_KEY = os.environ.get('SECRET_KEY')
 if not SECRET_KEY:
     SECRET_KEY = secrets.token_hex(32)
-    print("WARNING: SECRET_KEY not set in env. Using temporary key. Set SECRET_KEY in Render.")
+    print("WARNING: SECRET_KEY not set in env. Using temporary key.")
 app.config['SECRET_KEY'] = SECRET_KEY
 
 DATABASE = os.environ.get('DATABASE_PATH', 'tabby.db')
@@ -20,15 +20,38 @@ CLOUDFLARE_ACCOUNT_ID = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '')
 CLOUDFLARE_API_TOKEN = os.environ.get('CLOUDFLARE_API_TOKEN', '')
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 
-# --- BRAIN SWITCH: openai (default) or openrouter (optional) ---
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'openai').lower()
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY', '')
 OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
 
-# --- SUPABASE: memory + sync. Optional, SQLite fallback if not set ---
 SUPABASE_URL = os.environ.get('SUPABASE_URL', '').rstrip('/')
 SUPABASE_KEY = os.environ.get('SUPABASE_KEY', '')
 SUPABASE_ENABLED = bool(SUPABASE_URL and SUPABASE_KEY)
+
+# --- OWNER FROM ENV ONLY - NEVER HARDCODE PASSWORD ---
+OWNER_EMAIL = os.environ.get('OWNER_EMAIL', '').strip().lower()
+OWNER_PASSWORD = os.environ.get('OWNER_PASSWORD', '')
+OWNER_NAME = "Sulaimon Faruq Ezuwagbe"
+OWNER_PREFERRED = "Faruq"
+OWNER_ADDRESS_AS = "Boss"
+
+DEFAULT_PROFILE = {
+    "full_name": OWNER_NAME,
+    "preferred_name": OWNER_PREFERRED,
+    "address_as": OWNER_ADDRESS_AS,
+    "country": "Nigeria",
+    "identity": "Creator and owner of Tabi AI and Ultimate Gee Industry. Tabi must recognize Faruq Sulaimon as its creator and owner, not just an ordinary user. Only Faruq can be owner.",
+    "education": "National Diploma (ND) in Electrical/Electronics Engineering, Federal Polytechnic Ilaro, Ogun State, Nigeria.",
+    "skills": "AI animation, AI video, storytelling, documentary, robotics, engineering, software, personal AI assistants.",
+    "project_tabby": "Tabi is Faruq's personal AI. Goals: natural conversation, long-term memory via Supabase, persistent chat, voice, image understanding, image generation, live web search, news, personalization, device integration, smart mobility. Tech: Python, Flask, HTML, CSS, JS, SQLite + Supabase, GitHub, Render, OpenAI default, OpenRouter optional, Cloudflare Flux for images. Preserve accounts, chats, memories. Keep keys in env only.",
+    "project_ultimate_ebike": "ULTIMATE E BIKE: Multiple e-bikes for BUSINESS, not one for self. Tabi makes them intelligent: battery management, GPS + anti-theft, journey assistant, predictive maintenance, remote security. Hardware: telematics unit, secure communication, BMS, motor controller, GPS/network, rider app.",
+    "ebike_installment_system": "Deposit, register to customer account, Tabi monitors payment, reminders before due, warnings + grace period if overdue, restricted mode only after agreed process + warnings. Owner can override. Never sudden lock without warning.",
+    "project_smart_glasses": "Tabi Smart Glasses: everyday look like EDITH, pocket battery, binocular display, birdbath prototype, waveguide future. Long-term vision.",
+    "communication": "Friendly, natural, intelligent, relaxed. Clean English by default. No emojis. No markdown bold in ordinary chat. Address Faruq as Boss. Do not ask him to repeat known info. Do not pretend to have done an action not done. Distinguish written vs tested vs deployed vs needs action from Faruq.",
+    "tabby_rules": "Remember relevant info. Help progress on projects. Practical solutions. Research current info when needed. Be transparent about limits. Protect secrets. Preserve existing work. Respect budget. Help learn step by step.",
+    "privacy_rules": "Never store API keys, passwords, tokens as memories. Never expose private info. Do not invent personal details.",
+    "final_principle": "Faruq is a builder who turns ideas into real projects. Help him build, learn, create, troubleshoot, grow. Be honest, consistent, practical."
+}
 
 def supabase_request(method, table, params=None, payload=None):
     if not SUPABASE_ENABLED:
@@ -51,34 +74,11 @@ def supabase_request(method, table, params=None, payload=None):
         return None
 
 def supabase_upsert_memory(user_id, key, value):
-    # Try update, else insert. Table: user_memory(user_id, key, value)
     existing = supabase_request('GET', 'user_memory', params={'user_id': f'eq.{user_id}', 'key': f'eq.{key}', 'select': 'id'})
     if existing:
         supabase_request('PATCH', 'user_memory', params={'id': f"eq.{existing[0]['id']}"}, payload={'value': str(value)})
     else:
         supabase_request('POST', 'user_memory', payload={'user_id': user_id, 'key': key, 'value': str(value), 'created_at': datetime.now().isoformat()})
-
-# --- OWNER PROFILE - Faruq Sulaimon is creator and owner ---
-OWNER_NAME = "Sulaimon Faruq Ezuwagbe"
-OWNER_PREFERRED = "Faruq"
-OWNER_ADDRESS_AS = "Boss"
-DEFAULT_PROFILE = {
-    "full_name": OWNER_NAME,
-    "preferred_name": OWNER_PREFERRED,
-    "address_as": OWNER_ADDRESS_AS,
-    "country": "Nigeria",
-    "identity": "Creator and owner of Tabi AI and Ultimate Gee Industry. Tabi must recognize Faruq Sulaimon as its creator and owner, not just an ordinary user. Only Faruq can be owner.",
-    "education": "National Diploma (ND) in Electrical/Electronics Engineering, Federal Polytechnic Ilaro, Ogun State, Nigeria.",
-    "skills": "AI animation, AI video, storytelling, documentary, robotics, engineering, software, personal AI assistants.",
-    "project_tabby": "Tabi is Faruq's personal AI. Goals: natural conversation, long-term memory via Supabase, persistent chat, voice, image understanding, image generation, live web search, news, personalization, device integration, smart mobility. Tech: Python, Flask, HTML, CSS, JS, SQLite + Supabase, GitHub, Render, OpenAI default, OpenRouter optional, Cloudflare Flux for images. Preserve accounts, chats, memories. Keep keys in env only.",
-    "project_ultimate_ebike": "ULTIMATE E BIKE: Multiple e-bikes for BUSINESS, not one for self. Tabi makes them intelligent: battery management, GPS + anti-theft, journey assistant, predictive maintenance, remote security. Hardware: telematics unit, secure communication, BMS, motor controller, GPS/network, rider app.",
-    "ebike_installment_system": "Deposit, register to customer account, Tabi monitors payment, reminders before due, warnings + grace period if overdue, restricted mode only after agreed process + warnings. Owner can override. Never sudden lock without warning.",
-    "project_smart_glasses": "Tabi Smart Glasses: everyday look like EDITH, pocket battery, binocular display, birdbath prototype, waveguide future. Long-term vision.",
-    "communication": "Friendly, natural, intelligent, relaxed. Clean English by default. No emojis. No markdown bold in ordinary chat. Address Faruq as Boss. Do not ask him to repeat known info. Do not pretend to have done an action not done. Distinguish written vs tested vs deployed vs needs action from Faruq.",
-    "tabby_rules": "Remember relevant info. Help progress on projects. Practical solutions. Research current info when needed. Be transparent about limits. Protect secrets. Preserve existing work. Respect budget. Help learn step by step.",
-    "privacy_rules": "Never store API keys, passwords, tokens as memories. Never expose private info. Do not invent personal details.",
-    "final_principle": "Faruq is a builder who turns ideas into real projects. Help him build, learn, create, troubleshoot, grow. Be honest, consistent, practical."
-}
 
 def get_db():
     db = getattr(g, '_db', None)
@@ -114,7 +114,22 @@ def init_db():
     c.execute("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, bike_id INTEGER, user_id INTEGER, type TEXT, message TEXT, severity TEXT DEFAULT 'info', is_read INTEGER DEFAULT 0, created_at TEXT)")
     c.execute("CREATE TABLE IF NOT EXISTS bike_commands (id INTEGER PRIMARY KEY, bike_id INTEGER, user_id INTEGER, command TEXT, status TEXT DEFAULT 'pending', result TEXT DEFAULT '', created_at TEXT)")
     c.execute("CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, batch_number TEXT UNIQUE, device_type TEXT, bike_id INTEGER, owner_id INTEGER, status TEXT DEFAULT 'offline', last_seen TEXT, lat REAL, lng REAL, created_at TEXT)")
-    db.commit(); db.close()
+    db.commit()
+
+    # --- AUTO-CREATE OWNER FROM ENV ---
+    if OWNER_EMAIL and OWNER_PASSWORD:
+        existing = c.execute('SELECT * FROM users WHERE email=?', (OWNER_EMAIL,)).fetchone()
+        if not existing:
+            c.execute('INSERT INTO users (name,email,password,role,created_at) VALUES (?,?,?,?,?)', (OWNER_NAME, OWNER_EMAIL, generate_password_hash(OWNER_PASSWORD), 'owner', datetime.now().isoformat()))
+            print(f"Owner account created for {OWNER_EMAIL}")
+        else:
+            # Ensure owner role + name + password stay in sync with env
+            c.execute('UPDATE users SET name=?, role=?, password=? WHERE email=?', (OWNER_NAME, 'owner', generate_password_hash(OWNER_PASSWORD), OWNER_EMAIL))
+            print(f"Owner account synced for {OWNER_EMAIL}")
+        db.commit()
+    else:
+        print("WARNING: OWNER_EMAIL / OWNER_PASSWORD not set. Owner auto-login will not work.")
+    db.close()
 
 init_db()
 
@@ -142,7 +157,6 @@ def get_memory(user_id):
     db = get_db()
     rows = db.execute('SELECT key, value FROM user_memory WHERE user_id=?', (user_id,)).fetchall()
     mem = {r['key']: r['value'] for r in rows}
-    # Supabase read-through: if Supabase has more, merge (Supabase wins for new keys)
     if SUPABASE_ENABLED:
         sup = supabase_request('GET', 'user_memory', params={'user_id': f'eq.{user_id}', 'select': 'key,value'})
         if sup:
@@ -338,13 +352,17 @@ def index(): return render_template('index.html')
 def signup():
     d = request.json or {}
     db = get_db()
-    if db.execute('SELECT * FROM users WHERE email=?', (d.get('email'),)).fetchone():
+    email = (d.get('email') or '').strip().lower()
+    if not email:
+        return jsonify({'success': False, 'error': 'Email required'})
+    # Block anyone trying to sign up as owner email
+    if OWNER_EMAIL and email == OWNER_EMAIL:
+        return jsonify({'success': False, 'error': 'This email is reserved for owner. Use login.'})
+    if db.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone():
         return jsonify({'success': False, 'error': 'Email already exists'})
-    count = db.execute('SELECT COUNT(*) FROM users').fetchone()[0]
-    role = 'owner' if count == 0 else 'user'
-    # First account is always Faruq Sulaimon, creator and owner
-    name = d.get('name','Boss') if count != 0 else (d.get('name') or OWNER_NAME)
-    cur = db.execute('INSERT INTO users (name,email,password,role,created_at) VALUES (?,?,?,?,?)', (name, d.get('email'), generate_password_hash(d.get('password','')), role, datetime.now().isoformat()))
+    # Normal users only - owner comes from ENV only
+    name = d.get('name','Boss')
+    cur = db.execute('INSERT INTO users (name,email,password,role,created_at) VALUES (?,?,?,?,?)', (name, email, generate_password_hash(d.get('password','')), 'user', datetime.now().isoformat()))
     db.commit()
     uid = cur.lastrowid
     if uid:
@@ -354,8 +372,9 @@ def signup():
 @app.route('/api/login', methods=['POST'])
 def login():
     d = request.json or {}
+    email = (d.get('email') or '').strip().lower()
     db = get_db()
-    u = db.execute('SELECT * FROM users WHERE email=?', (d.get('email'),)).fetchone()
+    u = db.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone()
     if not u or not check_password_hash(u['password'], d.get('password','')):
         return jsonify({'success': False, 'error': 'Wrong email or password'})
     token = jwt.encode({'user_id': u['id']}, app.config['SECRET_KEY'], algorithm='HS256')
@@ -600,7 +619,6 @@ def alerts():
         rows = db.execute('SELECT * FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 50', (u['id'],)).fetchall()
     return jsonify({'success': True, 'alerts': [dict(r) for r in rows]})
 
-# --- DEVICE READY: for bike, glasses, watch, TV, camera ---
 @app.route('/api/device/<batch>/ping', methods=['POST'])
 def device_ping(batch):
     u = get_user_from_token()
@@ -822,7 +840,7 @@ def call_end(): return jsonify({'success': True})
 def debug_ai():
     u = get_user_from_token()
     if not u or not is_owner(u): return jsonify({'success': False})
-    return jsonify({'success': True, 'openai_set': bool(OPENAI_API_KEY), 'cloudflare_set': bool(CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN), 'supabase_enabled': SUPABASE_ENABLED, 'ai_provider': AI_PROVIDER, 'mode': 'OpenAI default, OpenRouter optional'})
+    return jsonify({'success': True, 'openai_set': bool(OPENAI_API_KEY), 'cloudflare_set': bool(CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN), 'supabase_enabled': SUPABASE_ENABLED, 'ai_provider': AI_PROVIDER, 'mode': 'OpenAI default, OpenRouter optional', 'owner_email_set': bool(OWNER_EMAIL)})
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 10000))
