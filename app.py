@@ -23,14 +23,7 @@ if not SECRET_KEY:
     SECRET_KEY = "development-only-" + os.urandom(32).hex()
     log.warning("Temporary development SECRET_KEY in use.")
 app.config["SECRET_KEY"] = SECRET_KEY
-
-# DATABASE CONFIGURATION
 DATABASE = os.getenv("DATABASE_PATH", "tabby.db")
-# Create the parent directory before SQLite tries to open the database.
-# On Render, set DATABASE_PATH=/var/data/tabby.db and attach a persistent disk
-# mounted at /var/data. This directory creation alone does not provide persistence.
-os.makedirs(os.path.dirname(os.path.abspath(DATABASE)), exist_ok=True)
-
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 AI_PROVIDER = os.getenv("AI_PROVIDER", "openai").lower()
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
