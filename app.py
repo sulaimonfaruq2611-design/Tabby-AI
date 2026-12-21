@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import quote
 import requests, jwt
-from flask import Flask, request, jsonify, render_template, g, send_from_directory
+from flask import Flask, request, jsonify, render_template, g
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -351,14 +351,6 @@ def device_or_owner():
 
 @app.route("/")
 def index(): return render_template("index.html")
-
-@app.route("/sw.js")
-def service_worker():
-    # Served from the site root so the service worker can control the whole app.
-    resp=send_from_directory(app.static_folder,"sw.js",mimetype="application/javascript")
-    resp.headers["Cache-Control"]="no-cache"
-    resp.headers["Service-Worker-Allowed"]="/"
-    return resp
 
 @app.route("/api/signup",methods=["POST"])
 def signup():
