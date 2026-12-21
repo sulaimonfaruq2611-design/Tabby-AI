@@ -3,12 +3,13 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import quote
 import requests, jwt
-from flask import Flask, request, jsonify, render_template, g
+from flask import Flask, request, jsonify, render_template, g, send_from_directory
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import RequestEntityTooLarge
 import tabi_brain
 import owner_pin
+import pwa_icons
 
 # Tabi AI backend. Keep credentials in hosting environment variables.
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
@@ -24,6 +25,12 @@ if not SECRET_KEY:
     log.warning("Temporary development SECRET_KEY in use.")
 app.config["SECRET_KEY"] = SECRET_KEY
 DATABASE = os.getenv("DATABASE_PATH", "tabby.db")
+# If the chosen folder does not exist or is not writable (for example /var/data on a
+# Render plan with no persistent disk), fall back to a local file instead of crashing.
+_db_dir = os.path.dirname(os.path.abspath(DATABASE))
+if not (os.path.isdir(_db_dir) and os.access(_db_dir, os.W_OK)):
+    log.warning("DATABASE_PATH folder %s is not usable. Using local tabby.db. Data may reset on redeploy until a persistent disk is attached.", _db_dir)
+    DATABASE = "tabby.db"
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 AI_PROVIDER = os.getenv("AI_PROVIDER", "openai").lower()
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
@@ -351,6 +358,14 @@ def device_or_owner():
 
 @app.route("/")
 def index(): return render_template("index.html")
+
+@app.route("/sw.js")
+def service_worker():
+    # Served from the site root so the service worker can control the whole app.
+    resp=send_from_directory(app.static_folder,"sw.js",mimetype="application/javascript")
+    resp.headers["Cache-Control"]="no-cache"
+    resp.headers["Service-Worker-Allowed"]="/"
+    return resp
 
 @app.route("/api/signup",methods=["POST"])
 def signup():
@@ -731,6 +746,7 @@ def internal_error(_e):
     return err("Internal server error. Please try again.",500) if request.path.startswith("/api/") else ("Internal server error",500)
 
 owner_pin.register(app,get_db,login_required,is_owner,DATABASE)
+pwa_icons.register(app)
 
 if __name__=="__main__":
     app.run(host="0.0.0.0",port=int(os.getenv("PORT","10000")),debug=False)
