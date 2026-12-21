@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,6 +7,11 @@
 <meta name="theme-color" content="#050505">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tabi AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#050505;--panel:#0a0a0a;--card:#111111;--line:#262626;--yellow:#f5c518;--yellow2:#ffe45a;--text:#f5f5f5;--muted:#a3a3a3;--green:#22c55e;--red:#ef4444;--blue:#2563eb}
@@ -268,9 +272,6 @@ input,textarea,select{font-family:inherit;outline:none}
     <button class="ghost" onclick="pinDone(false)">Cancel</button>
   </div>
 </div>
-</body>
-</html>
-
 <script>
 let token = localStorage.getItem('tabby_token') || '';
 let user = null;
@@ -285,480 +286,214 @@ let currentAudio = null;
 const $ = id => document.getElementById(id);
 let ownerUnlock = sessionStorage.getItem('owner_unlock') || '';
 let _pinResolve = null;
-
-function setUnlock(t){
-  ownerUnlock=t||'';
-  if(t) sessionStorage.setItem('owner_unlock',t);
-  else sessionStorage.removeItem('owner_unlock');
-}
-
-function updateLock(open){
-  let b=$('lockBtn');
-  if(b) b.textContent = open ? '🔓' : '🔒';
-}
-
-function askPin(){
-  return new Promise(res=>{
-    _pinResolve=res;
-    $('pinInput').value='';
-    $('pinBox').classList.remove('hide');
-    $('pinInput').focus();
-  });
-}
-
-function pinDone(ok){
-  let v = ok ? $('pinInput').value.trim() : '';
-  $('pinBox').classList.add('hide');
-  if(_pinResolve){
-    _pinResolve(v);
-    _pinResolve=null;
-  }
-}
-
+function setUnlock(t){ ownerUnlock=t||''; if(t) sessionStorage.setItem('owner_unlock',t); else sessionStorage.removeItem('owner_unlock'); }
+function updateLock(open){ let b=$('lockBtn'); if(b) b.textContent = open ? '🔓' : '🔒'; }
+function askPin(){ return new Promise(res=>{ _pinResolve=res; $('pinInput').value=''; $('pinBox').classList.remove('hide'); $('pinInput').focus(); }); }
+function pinDone(ok){ let v = ok ? $('pinInput').value.trim() : ''; $('pinBox').classList.add('hide'); if(_pinResolve){ _pinResolve(v); _pinResolve=null; } }
 async function unlockOwner(){
-  let pin = await askPin();
-  if(!pin) return false;
-  let res = await fetch('/api/owner/unlock',{
-    method:'POST',
-    headers:{
-      'Content-Type':'application/json',
-      'Authorization':'Bearer '+token
-    },
-    body:JSON.stringify({pin})
-  });
+  let pin = await askPin(); if(!pin) return false;
+  let res = await fetch('/api/owner/unlock',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({pin})});
   let r = await res.json();
-  if(!r.success){
-    alert(r.error || 'Wrong PIN');
-    return false;
-  }
-  setUnlock(r.unlock_token);
-  updateLock(true);
-  setTimeout(()=>updateLock(false),(r.expires_in||600)*1000);
+  if(!r.success){ alert(r.error || 'Wrong PIN'); return false; }
+  setUnlock(r.unlock_token); updateLock(true);
+  setTimeout(()=>updateLock(false), (r.expires_in||600)*1000);
   return true;
 }
-
 async function api(path, method='GET', body=null, isForm=false, retried=false){
   let opts = {method, headers:{}};
   if(token) opts.headers['Authorization']='Bearer '+token;
   if(ownerUnlock) opts.headers['X-Owner-Unlock']=ownerUnlock;
-  if(body && !isForm){
-    opts.headers['Content-Type']='application/json';
-    opts.body=JSON.stringify(body);
-  }
+  if(body && !isForm){ opts.headers['Content-Type']='application/json'; opts.body=JSON.stringify(body); }
   if(body && isForm) opts.body=body;
-
   let data = await (await fetch(path, opts)).json();
-
-  if(data.code==='pin_required' && !retried){
-    if(await unlockOwner()) return api(path,method,body,isForm,true);
-  }
+  if(data.code==='pin_required' && !retried){ if(await unlockOwner()) return api(path,method,body,isForm,true); }
   return data;
 }
-
 function showView(viewId, navId){
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('show'));
-  let v=$(viewId);
-  if(v) v.classList.add('show');
+  let v=$(viewId); if(v) v.classList.add('show');
   document.querySelectorAll('.side-nav button').forEach(b=>b.classList.remove('active'));
   if(navId && $(navId)) $(navId).classList.add('active');
   if(viewId==='dashView') loadDashboard();
   if(viewId==='customerView') loadCustomer();
   toggleSidebar(false);
 }
-
-function toggleSidebar(open){
-  $('sidebar').classList.toggle('open', open);
-  $('backdrop').classList.toggle('show', open);
-}
-
-function fmtTime(){
-  return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-}
-
+function toggleSidebar(open){ $('sidebar').classList.toggle('open', open); $('backdrop').classList.toggle('show', open); }
+function fmtTime(){ return new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
 async function init(){
-  if(!token){
-    $('auth').classList.remove('hide');
-    return;
-  }
-
+  if(!token){ $('auth').classList.remove('hide'); return; }
   let me = await api('/api/me');
-
-  if(!me.success){
-    localStorage.removeItem('tabby_token');
-    token='';
-    $('auth').classList.remove('hide');
-    return;
-  }
-
+  if(!me.success){ localStorage.removeItem('tabby_token'); token=''; $('auth').classList.remove('hide'); return; }
   user = me.user;
   if(user.role==='owner') $('lockBtn').style.display='flex';
-
   $('userName').textContent = user.name || 'Boss';
-  $('userEmail').textContent = user.email + ' • ' + user.role +
-    (user.role==='owner' ? ' • Creator & Owner' : '');
-
+  $('userEmail').textContent = user.email + ' • ' + user.role + (user.role==='owner' ? ' • Creator & Owner' : '');
   $('auth').classList.add('hide');
   await loadConvs();
   loadDashboard();
 }
-
 async function loadConvs(){
   let r = await api('/api/conversations');
   if(!r.success) return;
-
   convs = r.conversations || [];
   renderConvs();
-
-  if(!currentConv && convs.length>0){
-    currentConv = convs[0].id;
-    loadChat(currentConv);
-  }
+  if(!currentConv && convs.length>0){ currentConv = convs[0].id; loadChat(currentConv); }
 }
-
 function renderConvs(){
   let q = ($('convSearch').value||'').toLowerCase();
-
-  let list = convs.filter(c=>
-    (c.title||'').toLowerCase().includes(q) ||
-    (c.last_msg||'').toLowerCase().includes(q)
-  );
-
+  let list = convs.filter(c=> (c.title||'').toLowerCase().includes(q) || (c.last_msg||'').toLowerCase().includes(q));
   $('convList').innerHTML = list.map(c=>`
     <div class="conv ${c.id==currentConv?'active':''}" onclick="openConv(${c.id})">
-      <div>
-        <b>${escapeHtml(c.title||'New Chat')}</b>
-        <span>${escapeHtml((c.last_msg||'').slice(0,60) || 'No messages yet')}</span>
-      </div>
+      <div><b>${escapeHtml(c.title||'New Chat')}</b><span>${escapeHtml((c.last_msg||'').slice(0,60) || 'No messages yet')}</span></div>
       <button class="del" onclick="event.stopPropagation(); deleteConv(${c.id})">×</button>
-    </div>
-  `).join('') ||
-  '<p style="padding:10px;color:#a3a3a3;font-size:12px">No chats yet. Tap New Chat.</p>';
+    </div>`).join('') || '<p style="padding:10px;color:#a3a3a3;font-size:12px">No chats yet. Tap New Chat.</p>';
 }
-
-function filterConvs(){
-  renderConvs();
-}
-
-function escapeHtml(s){
-  return String(s||'')
-    .replace(/&/g,'&amp;')
-    .replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;');
-}
-
+function filterConvs(){ renderConvs(); }
+function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 async function newChat(){
   let r = await api('/api/conversations','POST',{title:'New Chat'});
-  if(r.success){
-    currentConv = r.conversation_id;
-    await loadConvs();
-    $('chat').innerHTML='';
-    showEmpty(true);
-    showView('chatView','nav-chatri');
-  }
+  if(r.success){ currentConv = r.conversation_id; await loadConvs(); $('chat').innerHTML=''; showEmpty(true); showView('chatView','nav-chatri'); }
 }
-
-async function openConv(id){
-  currentConv=id;
-  renderConvs();
-  toggleSidebar(false);
-  showView('chatView','nav-chatri');
-  loadChat(id);
-}
-
+async function openConv(id){ currentConv=id; renderConvs(); toggleSidebar(false); showView('chatView','nav-chatri'); loadChat(id); }
 async function deleteConv(id){
   if(!confirm('Delete this chat?')) return;
-
   await api('/api/conversations/'+id,'DELETE');
-
   if(currentConv==id) currentConv=null;
   loadConvs();
-
-  if(!currentConv){
-    $('chat').innerHTML='';
-    showEmpty(true);
-  }
+  if(!currentConv){ $('chat').innerHTML=''; showEmpty(true); }
 }
-
 async function loadChat(id){
   let r = await api('/api/conversations/'+id);
   if(!r.success) return;
-
   $('chat').innerHTML='';
   showEmpty(r.messages.length===0);
-
-  r.messages.forEach(m=>
-    addMsg(m.role==='user'?'user':'ai',m.content)
-  );
-
+  r.messages.forEach(m=> addMsg(m.role==='user'?'user':'ai', m.content));
   scrollBottom();
 }
-
-function showEmpty(show){
-  let e=$('emptyState');
-  if(e) e.style.display = show?'block':'none';
-}
-
-function scrollBottom(){
-  let c=$('chat');
-  c.scrollTop=c.scrollHeight;
-}
-
+function showEmpty(show){ let e=$('emptyState'); if(e) e.style.display = show?'block':'none'; }
+function scrollBottom(){ let c=$('chat'); c.scrollTop=c.scrollHeight; }
 function addMsg(role, text, imageUrl){
   showEmpty(false);
-
   let div = document.createElement('div');
   div.className = 'msg ' + (role==='user'?'user':'ai');
-
-  div.innerHTML = escapeHtml(text) +
-    (imageUrl?`<img src="${imageUrl}">`:'') +
-    `<div class="time">${fmtTime()}</div>`;
-
+  div.innerHTML = escapeHtml(text) + (imageUrl?`<img src="${imageUrl}">`:'') + `<div class="time">${fmtTime()}</div>`;
   let typing = $('typing');
-  $('chat').insertBefore(div,typing);
+  $('chat').insertBefore(div, typing);
   scrollBottom();
-
   return div;
 }
-
-function quickAsk(text){
-  showView('chatView','nav-chatri');
-  $('msgInput').value=text;
-  sendMsg();
-}
-
+function quickAsk(text){ showView('chatView','nav-chatri'); $('msgInput').value=text; sendMsg(); }
 function onImage(e){
-  let f = e.target.files[0];
-  if(!f) return;
-
+  let f = e.target.files[0]; if(!f) return;
   let reader = new FileReader();
-
-  reader.onload = ()=>{
-    selectedImage = reader.result;
-    $('previewImg').src = selectedImage;
-    $('preview').classList.add('show');
-  };
-
+  reader.onload = ()=>{ selectedImage = reader.result; $('previewImg').src = selectedImage; $('preview').classList.add('show'); };
   reader.readAsDataURL(f);
 }
-
-function clearImage(){
-  selectedImage=null;
-  $('preview').classList.remove('show');
-  $('fileInput').value='';
-}
-
+function clearImage(){ selectedImage=null; $('preview').classList.remove('show'); $('fileInput').value=''; }
 async function sendMsg(){
   let text = $('msgInput').value.trim();
   if(!text && !selectedImage) return;
-
   let imgToSend = selectedImage;
-
-  if(text) addMsg('user',text,imgToSend);
-  else if(imgToSend) addMsg('user','Analyze this image',imgToSend);
-
-  $('msgInput').value='';
-  $('msgInput').style.height='auto';
+  if(text) addMsg('user', text, imgToSend);
+  else if(imgToSend) addMsg('user', 'Analyze this image', imgToSend);
+  $('msgInput').value=''; $('msgInput').style.height='auto';
   clearImage();
-
-  $('typing').classList.add('show');
-  scrollBottom();
-
+  $('typing').classList.add('show'); scrollBottom();
   try{
-    let body = {
-      message:text,
-      conversation_id:currentConv,
-      voice:false
-    };
-
+    let body = {message:text, conversation_id: currentConv, voice:false};
     if(imgToSend) body.image = imgToSend;
-
-    let r = await api('/api/chat','POST',body);
-
+    let r = await api('/api/chat','POST', body);
     $('typing').classList.remove('show');
-
     let reply = r.reply || 'Sorry Boss, small issue.';
     lastReply = reply;
-
     let img = r.image_base64 || r.image_url || r.image || null;
-
-    addMsg('ai',reply,img);
-
+    addMsg('ai', reply, img);
     if(r.conversation_id) currentConv = r.conversation_id;
-
     loadConvs();
-
   }catch(e){
     $('typing').classList.remove('show');
-    addMsg('ai','Network issue, Boss. Try again.');
+    addMsg('ai', 'Network issue, Boss. Try again.');
   }
 }
-
 function playAudio(b64){
   try{
     if(!b64) return;
-
-    let src = b64.startsWith('data:')
-      ? b64
-      : 'data:audio/mp3;base64,' + b64;
-
+    let src = b64.startsWith('data:') ? b64 : 'data:audio/mp3;base64,' + b64;
     if(currentAudio) currentAudio.pause();
-
     currentAudio = new Audio(src);
     currentAudio.play().catch(()=>{});
-
   }catch(e){}
 }
-
 async function speakLast(){
   if(!lastReply) return;
-
-  let r = await api('/api/voice/speak','POST',{
-    text:lastReply,
-    voice:'nova'
-  });
-
+  let r = await api('/api/voice/speak','POST',{text:lastReply, voice:'nova'});
   if(r.success && r.audio_base64) playAudio(r.audio_base64);
-  else if(r.error) addMsg('ai',r.error);
+  else if(r.error) addMsg('ai', r.error);
 }
-
 async function toggleVoice(){
-  if(mediaRecorder && mediaRecorder.state==='recording'){
-    mediaRecorder.stop();
-    $('micBtn').classList.remove('rec');
-    return;
-  }
-
+  if(mediaRecorder && mediaRecorder.state==='recording'){ mediaRecorder.stop(); $('micBtn').classList.remove('rec'); return; }
   try{
     let stream = await navigator.mediaDevices.getUserMedia({audio:true});
-
     mediaRecorder = new MediaRecorder(stream);
     audioChunks = [];
-
-    mediaRecorder.ondataavailable = e=>audioChunks.push(e.data);
-
+    mediaRecorder.ondataavailable = e=> audioChunks.push(e.data);
     mediaRecorder.onstop = async ()=>{
       stream.getTracks().forEach(t=>t.stop());
-
-      let blob = new Blob(audioChunks,{type:'audio/webm'});
+      let blob = new Blob(audioChunks, {type:'audio/webm'});
       let fd = new FormData();
-
-      fd.append('audio',blob,'voice.webm');
-
-      addMsg('user','Voice message...');
+      fd.append('audio', blob, 'voice.webm');
+      addMsg('user', 'Voice message...');
       $('typing').classList.add('show');
-
-      let res = await fetch('/api/voice/chat',{
-        method:'POST',
-        headers:{
-          'Authorization':'Bearer '+token,
-          'X-Owner-Unlock':ownerUnlock
-        },
-        body:fd
-      });
-
+      let res = await fetch('/api/voice/chat', {method:'POST', headers:{'Authorization':'Bearer '+token,'X-Owner-Unlock':ownerUnlock}, body: fd});
       let r = await res.json();
-
       $('typing').classList.remove('show');
-
-      if(r.reply){
-        lastReply=r.reply;
-        addMsg('ai',r.reply);
-        if(r.audio_base64) playAudio(r.audio_base64);
-      }else{
-        addMsg('ai',r.error || 'I did not hear you well, Boss, please try again.');
-      }
+      if(r.reply){ lastReply=r.reply; addMsg('ai', r.reply); if(r.audio_base64) playAudio(r.audio_base64); }
+      else addMsg('ai', r.error || 'I did not hear you well, Boss, please try again.');
     };
-
     mediaRecorder.start();
     $('micBtn').classList.add('rec');
-
-  }catch(e){
-    alert('Mic permission needed, Boss. Allow mic for Tabi.');
-  }
+  }catch(e){ alert('Mic permission needed, Boss. Allow mic for Tabi.'); }
 }
-
 async function toggleCall(){
   if(isLiveCall){
-    await api('/api/call/end','POST',{call_id:window._callId});
-
-    isLiveCall=false;
-    $('callBtn').classList.remove('live');
-    $('callBanner').classList.remove('show');
-
+    await api('/api/call/end','POST',{call_id: window._callId});
+    isLiveCall=false; $('callBtn').classList.remove('live'); $('callBanner').classList.remove('show');
     if(mediaRecorder && mediaRecorder.state==='recording') mediaRecorder.stop();
     return;
   }
-
   let r = await api('/api/call/start','POST',{});
-
-  if(!r.success){
-    alert('Call failed, Boss.');
-    return;
-  }
-
+  if(!r.success){ alert('Call failed, Boss.'); return; }
   window._callId = r.call_id;
-  isLiveCall=true;
-
-  $('callBtn').classList.add('live');
-  $('callBanner').classList.add('show');
-
-  addMsg('ai','Live Call started, Boss. Tap mic and talk, I am listening. I will speak back in female voice.');
+  isLiveCall=true; $('callBtn').classList.add('live'); $('callBanner').classList.add('show');
+  addMsg('ai', 'Live Call started, Boss. Tap mic and talk, I am listening. I will speak back in female voice.');
 }
-
 async function loadDashboard(){
   let r = await api('/api/dashboard');
   if(!r.success) return;
-
   let bikes = r.bikes || [];
   let summary = r.fleet_summary || {};
-
   $('statBikes').textContent = summary.total ?? bikes.length ?? 0;
   $('statPaid').textContent = summary.paid ?? 0;
   $('statDue').textContent = summary.due_soon ?? 0;
   $('statOverdue').textContent = summary.overdue_grace ?? 0;
   $('statRestricted').textContent = summary.restricted ?? 0;
-
   if(bikes.length>0){
-    let avg = Math.round(
-      bikes.reduce((s,b)=>s+(b.battery_level||0),0)/bikes.length
-    );
-
+    let avg = Math.round(bikes.reduce((s,b)=> s + (b.battery_level||0),0)/bikes.length);
     $('statBattery').textContent = avg + '%';
-
     $('bikeList').innerHTML = bikes.map(bk=>{
       let ps = bk.payment_status_computed || bk.payment_status || 'paid';
-
-      let badgeClass =
-        ps==='paid' ? 'paid' :
-        ps==='due_soon' ? 'due' :
-        ps==='grace_period' ? 'grace' : 'restricted';
-
-      let badgeText =
-        ps==='paid' ? 'Paid / Good' :
-        ps==='due_soon' ? 'Due Soon' :
-        ps==='grace_period' ? 'Grace Period' :
-        ps==='overdue_restricted' ? 'Overdue' : ps;
-
-      let alerts = (bk.maintenance_alerts||[])
-        .map(a=>`<div style="font-size:11px;color:#fbbf24;margin-top:4px">• ${escapeHtml(a)}</div>`)
-        .join('');
-
+      let badgeClass = ps==='paid' ? 'paid' : ps==='due_soon' ? 'due' : ps==='grace_period' ? 'grace' : 'restricted';
+      let badgeText = ps==='paid' ? 'Paid / Good' : ps==='due_soon' ? 'Due Soon' : ps==='grace_period' ? 'Grace Period' : ps==='overdue_restricted' ? 'Overdue' : ps;
+      let alerts = (bk.maintenance_alerts||[]).map(a=>`<div style="font-size:11px;color:#fbbf24;margin-top:4px">• ${escapeHtml(a)}</div>`).join('');
       return `
       <div class="card">
         <h3>${escapeHtml(bk.name||'Tabi EV')} — ${escapeHtml(bk.model||'Tabi EV Pro')} • Batch: ${escapeHtml(bk.batch_number||'—')}</h3>
-
         <span class="badge ${badgeClass}">${badgeText}</span>
-
         <p>Customer: ${escapeHtml(bk.customer_name||'—')} • ${escapeHtml(bk.customer_phone||'')} • Account: ${escapeHtml(bk.customer_account_id||'—')}</p>
-
         <p>Battery ${bk.battery_level ?? 100}% • Health ${bk.battery_health ?? 100}% • Range ${bk.range_km ?? 125} km • Lock: ${bk.lock_status||'locked'} • Status: ${bk.bike_status||'active'}</p>
-
         <p>Location: ${escapeHtml(bk.location||'Lagos, Nigeria')} • <a href="https://maps.google.com/?q=${bk.lat},${bk.lng}" target="_blank">Open Map</a></p>
-
         <p>Paid: ${bk.amount_paid||0} • Remaining: ${bk.amount_remaining||0} • Installment: ${bk.installment_amount||0} • Next: ${escapeHtml((bk.next_payment_date||bk.installment_due_date||'—').slice(0,10))}</p>
-
         ${alerts}
-
         <div class="bike-btns">
           <button class="primary" onclick="bikeCmd(${bk.id},'unlock')">Unlock</button>
           <button onclick="bikeCmd(${bk.id},'lock')">Lock / Stop Engine</button>
@@ -769,155 +504,71 @@ async function loadDashboard(){
         </div>
       </div>`;
     }).join('');
-
-  }else{
+  } else {
     $('bikeList').innerHTML = '<p style="color:#a3a3a3;font-size:12px;margin-top:10px">No bike yet. Use Register Act to add bikes.</p>';
   }
 }
-
 async function loadCustomer(){
   let r = await api('/api/dashboard');
   if(!r.success) return;
-
   let bikes = r.bikes || [];
-
-  if(bikes.length===0){
-    $('customerBike').innerHTML='<div class="card"><p>No bike assigned yet.</p></div>';
-    return;
-  }
-
+  if(bikes.length===0){ $('customerBike').innerHTML='<div class="card"><p>No bike assigned yet.</p></div>'; return; }
   let bk = bikes[0];
-
   $('customerBike').innerHTML = `
-    <div class="card">
-      <h3>My Bike — ${escapeHtml(bk.name||'Tabi EV')}</h3>
-      <div class="big-battery">${bk.battery_level ?? 100}%</div>
-      <p>Battery Percent</p>
-      <p>Battery Health: ${bk.battery_health ?? 100}% • Range: ${bk.range_km ?? 125} km • Lock: ${bk.lock_status}</p>
-    </div>
-
-    <div class="card">
-      <h3>Payment</h3>
-      <p>Account Number: ${escapeHtml(bk.customer_account_id||bk.id||'—')}</p>
-      <p>Total: ${bk.total_price||0} • Paid: ${bk.amount_paid||0} • Remaining: ${bk.amount_remaining||0}</p>
-      <p>Installment: ${bk.installment_amount||0} • Next Due: ${escapeHtml((bk.next_payment_date||bk.installment_due_date||'—').slice(0,10))}</p>
-      <p>Status: ${bk.payment_status_computed||bk.payment_status}</p>
-    </div>`;
-
+    <div class="card"><h3>My Bike — ${escapeHtml(bk.name||'Tabi EV')}</h3>
+    <div class="big-battery">${bk.battery_level ?? 100}%</div><p>Battery Percent</p>
+    <p>Battery Health: ${bk.battery_health ?? 100}% • Range: ${bk.range_km ?? 125} km • Lock: ${bk.lock_status}</p></div>
+    <div class="card"><h3>Payment</h3><p>Account Number: ${escapeHtml(bk.customer_account_id||bk.id||'—')}</p><p>Total: ${bk.total_price||0} • Paid: ${bk.amount_paid||0} • Remaining: ${bk.amount_remaining||0}</p><p>Installment: ${bk.installment_amount||0} • Next Due: ${escapeHtml((bk.next_payment_date||bk.installment_due_date||'—').slice(0,10))}</p><p>Status: ${bk.payment_status_computed||bk.payment_status}</p></div>`;
   $('mapLink').href = `https://maps.google.com/?q=${bk.lat},${bk.lng}`;
-
   $('mapBox').innerHTML = `Location: ${escapeHtml(bk.location||'Lagos, Nigeria')}<br>Lat ${bk.lat}, Lng ${bk.lng}<br><a href="https://maps.google.com/?q=${bk.lat},${bk.lng}" target="_blank">Open in Google Maps</a>`;
 }
-
 async function registerBike(){
-  let body = {
-    name: $('regName').value || 'Tabi EV',
-    customer_name: $('regCustomer').value,
-    customer_phone: $('regPhone').value,
-    customer_email: $('regEmail').value,
-    batch_number: $('regBatch').value,
-    total_price: Number($('regTotal').value||0),
-    deposit_paid: Number($('regDeposit').value||0),
-    amount_paid: Number($('regDeposit').value||0),
-    installment_amount: Number($('regInstallment').value||0),
-    installment_due_date: $('regDue').value,
-    next_payment_date: $('regDue').value
-  };
-
-  let r = await api('/api/bikes','POST',body);
-
-  $('regMsg').textContent = r.success
-    ? 'Bike added + customer registered. Bike ID: ' + r.bike_id
-    : (r.error || 'Failed');
-
+  let body = {name: $('regName').value || 'Tabi EV', customer_name: $('regCustomer').value, customer_phone: $('regPhone').value, customer_email: $('regEmail').value, batch_number: $('regBatch').value, total_price: Number($('regTotal').value||0), deposit_paid: Number($('regDeposit').value||0), amount_paid: Number($('regDeposit').value||0), installment_amount: Number($('regInstallment').value||0), installment_due_date: $('regDue').value, next_payment_date: $('regDue').value};
+  let r = await api('/api/bikes','POST', body);
+  $('regMsg').textContent = r.success ? 'Bike added + customer registered. Bike ID: ' + r.bike_id : (r.error || 'Failed');
   if(r.success) loadDashboard();
 }
-
 async function trackDevice(){
   let batch = $('trackBatch').value.trim();
-
-  if(!batch){
-    $('trackResult').innerHTML='<p>Input Batch Number first.</p>';
-    return;
-  }
-
+  if(!batch){ $('trackResult').innerHTML='<p>Input Batch Number first.</p>'; return; }
   let r = await api('/api/device/'+encodeURIComponent(batch));
-
   if(r.device){
     $('trackResult').innerHTML = `<p style="margin-top:10px">Device ${escapeHtml(batch)} — Type ${escapeHtml(r.device.device_type)} — Status ${escapeHtml(r.device.status)} — Last Seen ${escapeHtml(r.device.last_seen||'—')}</p><p>Lat ${r.device.lat||'—'} Lng ${r.device.lng||'—'}</p>`;
-  }else{
+  } else {
     $('trackResult').innerHTML = `<p style="margin-top:10px">${escapeHtml(r.message||'Device offline. No device with this batch number connected yet.')}</p><p>Tip: Check bike list for batch numbers, or register device first.</p>`;
   }
 }
-
 async function bikeCmd(id, cmd){
   let r = await api('/api/bike/'+id+'/command','POST',{command:cmd});
   alert(r.message || r.error || 'Done');
-  loadDashboard();
-  loadCustomer();
+  loadDashboard(); loadCustomer();
 }
-
 async function checkPayment(id){
   let r = await api('/api/bike/'+id+'/check-payment');
-
   if(r.success) alert(r.reminder || ('Status: ' + r.payment_status));
   else alert(r.error || 'Failed');
-
   loadDashboard();
 }
-
 async function doAuth(mode){
   let name = $('authName').value.trim();
   let email = $('authEmail').value.trim();
   let pass = $('authPass').value.trim();
-
-  if(!email || !pass){
-    $('authErr').textContent='Email + password required';
-    return;
-  }
-
+  if(!email || !pass){ $('authErr').textContent='Email + password required'; return; }
   $('authErr').textContent='';
-
   let path = mode==='signup' ? '/api/signup' : '/api/login';
-  let body = {email,password:pass};
-
+  let body = {email, password:pass};
   if(mode==='signup') body.name = name || 'Faruq Sulaimon';
-
-  let res = await fetch(path,{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body)
-  });
-
+  let res = await fetch(path,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   let r = await res.json();
-
-  if(!r.success){
-    $('authErr').textContent = r.error || 'Failed';
-    return;
-  }
-
-  if(mode==='signup'){
-    $('authErr').textContent='Owner created! Now tap Sign In.';
-    $('authErr').style.color='#86efac';
-    return;
-  }
-
-  token = r.token;
-  localStorage.setItem('tabby_token',token);
+  if(!r.success){ $('authErr').textContent = r.error || 'Failed'; return; }
+  if(mode==='signup'){ $('authErr').textContent='Owner created! Now tap Sign In.'; $('authErr').style.color='#86efac'; return; }
+  token = r.token; localStorage.setItem('tabby_token', token);
   init();
 }
-
-function logout(){
-  localStorage.removeItem('tabby_token');
-  sessionStorage.removeItem('owner_unlock');
-  location.reload();
-}
-
-$('msgInput').addEventListener('input',function(){
-  this.style.height='auto';
-  this.style.height=Math.min(this.scrollHeight,120)+'px';
-});
-
+function logout(){ localStorage.removeItem('tabby_token'); sessionStorage.removeItem('owner_unlock'); location.reload(); }
+$('msgInput').addEventListener('input', function(){ this.style.height='auto'; this.style.height=Math.min(this.scrollHeight,120)+'px'; });
 init();
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }); }
 </script>
-
+</body>
+</html>
