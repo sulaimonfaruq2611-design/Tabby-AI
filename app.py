@@ -10,6 +10,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 import tabi_brain
 import owner_pin
 import pwa_icons
+import appliances
 
 # Tabi AI backend. Keep credentials in hosting environment variables.
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
@@ -301,7 +302,7 @@ def ask_ai(prompt,user,memory=None,history=None,research_text=""):
     return tabi_brain.run(prompt,user,memory or {},history or [],research_text,system_prompt,
       dict(get_db=get_db,bike_for_user=bike_for_user,bike_json=bike_json,
            is_owner=is_owner,save_memory=save_memory,research=research,clean=clean,
-           owner_unlocked=owner_pin.is_unlocked))
+           owner_unlocked=owner_pin.is_unlocked,list_appliances=appliances.tool_list))
 
 def fallback(msg,research_text=""):
     low=msg.lower().strip()
@@ -747,6 +748,9 @@ def internal_error(_e):
 
 owner_pin.register(app,get_db,login_required,is_owner,DATABASE)
 pwa_icons.register(app)
+appliances.register(app,dict(get_db=get_db,login_required=login_required,owner_required=owner_required,
+  is_owner=is_owner,pin_required=owner_pin.pin_required,clean=clean,err=err,parse_json=parse_json,now=now,
+  device_or_owner=device_or_owner,database=DATABASE))
 
 if __name__=="__main__":
     app.run(host="0.0.0.0",port=int(os.getenv("PORT","10000")),debug=False)
