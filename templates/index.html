@@ -147,6 +147,7 @@ input,textarea,select{font-family:inherit;outline:none}
       <button id="nav-chatri" class="active" onclick="showView('chatView','nav-chatri')">💬 Tabi.AI <span>Chat</span></button>
       <button id="nav-dash" onclick="showView('dashView','nav-dash')">📊 Dashboard <span>Owner</span></button>
       <button id="nav-customer" onclick="showView('customerView','nav-customer')">🏍️ Customer <span>My Bike</span></button>
+      <button id="nav-app" onclick="showView('appView','nav-app')">🔌 Appliances <span>Devices</span></button>
       <button onclick="showView('dashView','nav-dash')">🏍️ Motorcycle</button>
       <button onclick="alert('Motor bike module - coming when device connects')">🛵 Motor bike</button>
       <button onclick="alert('Smart glasses - future device, not yet connected')">👓 Smart glasses</button>
@@ -218,6 +219,35 @@ input,textarea,select{font-family:inherit;outline:none}
       <p style="font-size:12px;color:#a3a3a3;margin-top:4px">Login as customer to see your own bike only. Owner sees all.</p>
       <div id="customerBike"></div>
       <div class="card"><h3>Map — Location Access</h3><div class="map-box" id="mapBox">Map will show here when bike is online.<br><a id="mapLink" href="#" target="_blank">Open in Google Maps</a></div></div>
+    </div>
+    <div class="view" id="appView">
+      <h3 style="font-size:16px">Appliances</h3>
+      <p id="appIntro" style="font-size:12px;color:#a3a3a3;margin-top:4px"></p>
+      <div class="tabs" id="appTabs"></div>
+      <input class="search" id="appSearch" placeholder="Search name, model, batch, serial, room..." oninput="loadAppliances()">
+      <div id="appList"></div>
+      <div class="card" id="appClaimCard">
+        <h3>Add my product</h3>
+        <p>Type the details printed on your product label or box.</p>
+        <input id="claimModel" placeholder="Model number">
+        <input id="claimSerial" placeholder="Serial number">
+        <input id="claimCode" placeholder="Claim code e.g. ABCD-2345">
+        <div class="bike-btns"><button class="primary" onclick="claimAppliance()">Add to my account</button></div>
+        <p id="claimMsg"></p>
+      </div>
+      <div class="card" id="appRegCard" style="display:none">
+        <h3>Register new appliance (owner)</h3>
+        <select id="regCat"></select>
+        <input id="regAppName" placeholder="Name e.g. Living room plug">
+        <input id="regModel" placeholder="Model number e.g. UGI-PLG-01">
+        <input id="regBatchNo" placeholder="Batch number e.g. B2612A">
+        <input id="regSerial" placeholder="Serial number (leave empty to auto-make)">
+        <input id="regRoom" placeholder="Room (optional)">
+        <input id="regCustEmail" placeholder="Customer email (optional)" type="email">
+        <input id="regNotes" placeholder="Internal notes (optional)">
+        <div class="bike-btns"><button class="primary" onclick="registerAppliance()">Register appliance</button></div>
+        <p id="appRegMsg" style="color:#86efac"></p>
+      </div>
     </div>
     <div class="view" id="registerView">
       <h3>Register Act — Create User For Customer</h3>
@@ -316,6 +346,7 @@ function showView(viewId, navId){
   if(navId && $(navId)) $(navId).classList.add('active');
   if(viewId==='dashView') loadDashboard();
   if(viewId==='customerView') loadCustomer();
+  if(viewId==='appView') loadAppliances();
   toggleSidebar(false);
 }
 function toggleSidebar(open){ $('sidebar').classList.toggle('open', open); $('backdrop').classList.toggle('show', open); }
@@ -548,6 +579,66 @@ async function checkPayment(id){
   if(r.success) alert(r.reminder || ('Status: ' + r.payment_status));
   else alert(r.error || 'Failed');
   loadDashboard();
+}
+let appCat='';
+const APP_CATS=[['','All'],['smart_plug','Plugs'],['light','Lights'],['fan','Fans'],['ac','AC'],['home_box','Home box'],['solar_monitor','Solar'],['camera','Cameras'],['tv','TV'],['watch','Watches'],['glasses','Glasses'],['other','Other']];
+function setAppCat(c){ appCat=c; loadAppliances(); }
+function renderAppTabs(){
+  $('appTabs').innerHTML = APP_CATS.map(c=>`<button class="${c[0]===appCat?'active':''}" onclick="setAppCat('${c[0]}')">${c[1]}</button>`).join('');
+  let sel=$('regCat'); if(sel && !sel.options.length){ sel.innerHTML = APP_CATS.filter(c=>c[0]).map(c=>`<option value="${c[0]}">${c[1]}</option>`).join(''); }
+}
+async function loadAppliances(){
+  let owner = user && user.role==='owner';
+  $('appRegCard').style.display = owner ? 'block' : 'none';
+  $('appIntro').textContent = owner ? 'Owner view: every appliance, with customer, model, batch and serial.' : 'Your products. You only see appliances added to your account.';
+  renderAppTabs();
+  let q = encodeURIComponent($('appSearch').value.trim());
+  let r = await api('/api/appliances?category='+encodeURIComponent(appCat)+'&q='+q);
+  if(!r.success){ $('appList').innerHTML='<p style="color:#fca5a5;font-size:12px;margin-top:10px">'+escapeHtml(r.error||'Could not load appliances.')+'</p>'; return; }
+  let list = r.appliances || [];
+  if(!list.length){ $('appList').innerHTML = '<p style="color:#a3a3a3;font-size:12px;margin-top:10px">'+(owner?'No appliances yet. Register one below.':'No products yet. Add one with the form below.')+'</p>'; return; }
+  $('appList').innerHTML = list.map(a=>{
+    let st=a.status; let badge = st==='online'?'paid':(st==='offline'?'grace':'due');
+    let stText = st==='online'?'Online':(st==='offline'?'Offline':'Not connected yet');
+    let reads=[]; if(a.watts!=null) reads.push(a.watts+' W'); if(a.voltage!=null) reads.push(a.voltage+' V'); if(a.battery_pct!=null) reads.push('Battery '+a.battery_pct+'%'); if(a.temperature!=null) reads.push(a.temperature+'°C');
+    let who = owner ? `<p>Customer: ${escapeHtml(a.customer_name||'Not claimed yet')} ${a.customer_email?('• '+escapeHtml(a.customer_email)):''}</p>` : '';
+    let sw = a.can_switch ? `<button class="primary" onclick="applCmd(${a.id},'on')">On</button><button onclick="applCmd(${a.id},'off')">Off</button>` : '';
+    let adm = owner ? `<button class="blue" onclick="applAssign(${a.id})">Assign</button><button class="danger" onclick="applDelete(${a.id})">Delete</button>` : '';
+    return `<div class="card"><h3>${escapeHtml(a.name)} — ${escapeHtml(a.category_label)}</h3>
+      <span class="badge ${badge}">${stText}</span>
+      <p>Model ${escapeHtml(a.model_number)} • Batch ${escapeHtml(a.batch_number)} • Serial ${escapeHtml(a.serial_number)}</p>
+      <p>${a.room?('Room: '+escapeHtml(a.room)+' • '):''}Power: ${escapeHtml(a.power_state||'unknown')}${a.desired_state?(' • Requested: '+escapeHtml(a.desired_state)):''}${reads.length?(' • '+reads.join(' • ')):''}</p>
+      ${who}
+      <div class="bike-btns">${sw}${adm}</div></div>`;
+  }).join('');
+}
+async function applCmd(id,cmd){ let r=await api('/api/appliances/'+id+'/command','POST',{command:cmd}); alert(r.message||r.error||'Done'); loadAppliances(); }
+async function applAssign(id){
+  let email = prompt('Customer email to assign to. Leave empty to unassign and make a new claim code.');
+  if(email===null) return;
+  let r = await api('/api/appliances/'+id+'/assign','POST',{customer_email:email.trim()});
+  alert((r.message||r.error||'Done') + (r.claim_code?('\n\nClaim code: '+r.claim_code):''));
+  loadAppliances();
+}
+async function applDelete(id){
+  if(!confirm('Delete this appliance record?')) return;
+  let r = await api('/api/appliances/'+id,'DELETE'); alert(r.message||r.error||'Done'); loadAppliances();
+}
+async function claimAppliance(){
+  let r = await api('/api/appliances/claim','POST',{model_number:$('claimModel').value, serial_number:$('claimSerial').value, claim_code:$('claimCode').value});
+  $('claimMsg').style.color = r.success ? '#86efac' : '#fca5a5';
+  $('claimMsg').textContent = r.message || r.error || 'Failed';
+  if(r.success){ $('claimCode').value=''; loadAppliances(); }
+}
+async function registerAppliance(){
+  let body={category:$('regCat').value,name:$('regAppName').value,model_number:$('regModel').value,batch_number:$('regBatchNo').value,serial_number:$('regSerial').value,room:$('regRoom').value,customer_email:$('regCustEmail').value,notes:$('regNotes').value};
+  let r = await api('/api/appliances','POST',body);
+  if(r.success){
+    $('appRegMsg').style.color='#86efac';
+    $('appRegMsg').textContent = r.message + (r.appliance?(' Serial: '+r.appliance.serial_number+'.'):'') + (r.claim_code?(' CLAIM CODE: '+r.claim_code):'');
+    ['regAppName','regModel','regBatchNo','regSerial','regRoom','regCustEmail','regNotes'].forEach(i=>$(i).value='');
+    loadAppliances();
+  } else { $('appRegMsg').style.color='#fca5a5'; $('appRegMsg').textContent = r.error || 'Failed'; }
 }
 async function doAuth(mode){
   let name = $('authName').value.trim();
