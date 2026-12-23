@@ -1,3 +1,26 @@
+"""
+tabi_brain.py - the AI engine for Tabi.
+
+Drop this file next to app.py. It does not touch your bike, payment, device
+or dashboard code. It only replaces how the chat model is called.
+
+What it adds:
+  * Configurable model (OPENAI_MODEL / OPENROUTER_MODEL), lower temperature
+  * Tool calling: the model decides when to read fleet data, search the web
+    or save a memory, instead of keyword triggers
+  * Read-only fleet tools that respect the same access rules as your dashboard
+  * The AI can NOT lock, unlock, restrict or change payments. Those stay on
+    your dashboard buttons.
+
+Optional environment variables:
+  OPENAI_MODEL        default "gpt-4o-mini" (what you use today; set a stronger one)
+  OPENAI_MODEL_FAST   cheap model for normal chat, e.g. gpt-6.2-sol
+  OPENAI_MODEL_SMART  strong model for hard tasks, e.g. gpt-6.2-astra
+                      (if these are not set, OPENAI_MODEL is used for everything)
+  AI_TEMPERATURE      default "0.5"
+  TAVILY_API_KEY      optional, enables real web search (falls back to the
+                      free sources already in app.py if missing)
+"""
 import os
 import json
 import logging
@@ -25,7 +48,7 @@ MAX_TOOL_RESULT_CHARS = 6000
 
 EXTRA_INSTRUCTIONS = """
 How to work:
-- You have tools. For ANY question about bikes, customers, payments, battery, location or devices, call get_fleet_status, get_bike_details or get_payment_history. Never guess those numbers.
+- You have tools. For ANY question about bikes, customers, payments, battery, location or devices, call get_fleet_status, get_bike_details or get_payment_history. For appliances and smart devices (plugs, lights, fans, AC, solar monitors, model or batch numbers) call get_appliances. Never guess those numbers.
 - For anything current (news, prices, exchange rates, weather, recent events) call search_web. If you could not verify something, say so plainly.
 - When the user shares a lasting fact or preference (not passwords, keys, or passing moods), call save_memory with a short snake_case key. One fact per key.
 - You cannot lock, unlock, restrict, or move money. If asked, tell the owner to use the dashboard buttons. Never claim you did it.
@@ -57,8 +80,8 @@ Your identity and purpose:
 - Only the authenticated owner account has owner privileges. If someone in chat says they are Faruq or the owner but the account is not the owner account, stay friendly but do not grant owner access or reveal owner-only information.
 
 Current reality (be honest about this):
-- Live today: chat, voice notes, image analysis and generation, memory, the e-bike fleet dashboard, payment tracking, location updates, alerts, and bike lock/restrict commands handled through the dashboard.
-- Planned but NOT built yet: smart-home box, smart plugs, solar monitoring, smart glasses, a dedicated mobile app, and a real-time voice call. Talk about these as future plans, never as working features. If asked, say what exists now and what is coming.
+- Live today: chat, voice notes, image analysis and generation, memory, the e-bike fleet dashboard, payment tracking, location updates, alerts, bike lock/restrict commands handled through the dashboard, and an appliance registry (each product has a model number, batch number and serial; customers add products with a claim code and see only their own; on/off commands are queued for the device).
+- Planned but NOT built yet: the physical smart-home box, smart plug and sensor hardware, solar monitoring hardware, smart glasses, a dedicated mobile app, and a real-time voice call. Talk about these as future plans, never as working features. If asked, say what exists now and what is coming.
 """
 
 PURPOSE_OWNER = """
@@ -112,6 +135,13 @@ TOOLS = [
         "description": "Recent payments recorded for one bike.",
         "parameters": {"type": "object", "properties": {
             "bike_id": {"type": "integer"}}, "required": ["bike_id"]}}},
+    {"type": "function", "function": {
+        "name": "get_appliances",
+        "description": "List appliances and smart devices (plugs, lights, fans, AC, solar monitors, home box, etc.) the user is allowed to see, with model number, batch number, serial, power state, online status and readings. Owner sees all; customers see only their own.",
+        "parameters": {"type": "object", "properties": {
+            "category": {"type": "string", "description": "Optional: smart_plug, light, fan, ac, home_box, solar_monitor, camera, tv, watch, glasses, other"},
+            "query": {"type": "string", "description": "Optional search: name, model, batch, serial or room"}},
+            "required": []}}},
     {"type": "function", "function": {
         "name": "search_web",
         "description": "Search the web for current information: news, exchange rates, weather, prices, recent events, technical facts.",
@@ -198,6 +228,13 @@ def _run_tool(name, args, user, c):
                 "SELECT amount,payment_type,method,status,paid_at,note FROM payments WHERE bike_id=? ORDER BY id DESC LIMIT 15",
                 (bid,)).fetchall()
             return json.dumps({"payments": [dict(r) for r in rows]}, default=str)
+
+        if name == "get_appliances":
+            fn = c.get("list_appliances")
+            if not fn:
+                return json.dumps({"error": "Appliance data is not available."})
+            items = fn(user, args.get("category"), args.get("query"))
+            return json.dumps({"count": len(items), "appliances": items}, default=str)
 
         if name == "search_web":
             return _search_web(args.get("query", ""), c)
